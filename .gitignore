@@ -1,0 +1,40 @@
+# Model weights (390MB+, exceed GitHub limit — train locally)
+models/
+
+# Paper / report markdown (local only)
+report/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+*.egg
+
+# Environment & secrets
+.env
+.env.*
+*.token
+venv/
+.venv/
+
+# IDE / editor
+.vscode/
+.idea/
+.cursor/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs & temp
+*.log
+/tmp/
+.web_server.pid
+
+# Large cached downloads
+.cache/

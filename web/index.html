@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LSR-SIR · 古诗词生成模型</title>
+<style>
+:root {
+  --bg:      #0e0e10;
+  --bg2:     #141416;
+  --bg3:     #1c1c1f;
+  --border:  #2a2a2e;
+  --accent:  #5865f2;
+  --accent2: #8b93f5;
+  --green:   #3ba55c;
+  --red:     #ed4245;
+  --yellow:  #faa61a;
+  --text:    #dcddde;
+  --text2:   #8e9297;
+  --text3:   #4f545c;
+  --card:    #18181b;
+  --radius:  8px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 14px;
+}
+
+/* ── 顶栏 ── */
+.topbar {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.topbar-logo {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.5px;
+}
+.topbar-logo span {
+  color: var(--accent2);
+}
+.topbar-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+}
+.topbar-sub {
+  font-size: 12px;
+  color: var(--text3);
+}
+.status-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.status-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--text3);
+  transition: background 0.3s;
+}
+.status-dot.ok     { background: var(--green); }
+.status-dot.loading{ background: var(--yellow); animation: pulse 1.2s infinite; }
+.status-dot.error  { background: var(--red); }
+#status-text { font-size: 11px; color: var(--text3); }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.nav-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: 20px;
+}
+.nav-tab {
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  padding: 5px 14px;
+  color: var(--text2);
+  font-size: 12px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.nav-tab:hover { background: var(--bg3); color: var(--text); }
+.nav-tab.active { background: var(--bg3); color: var(--text); font-weight: 600; }
+
+/* ── 主布局 ── */
+.main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ── 左侧 ── */
+.sidebar {
+  width: 280px;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.sidebar-section {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+}
+.sidebar-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 10px;
+}
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+.sidebar-scroll::-webkit-scrollbar { width: 3px; }
+.sidebar-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* PPL 条 */
+.ppl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+  font-size: 11px;
+}
+.ppl-label { color: var(--text2); width: 44px; flex-shrink: 0; }
+.ppl-bar-bg {
+  flex: 1; height: 4px;
+  background: var(--bg3);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.ppl-bar { height: 100%; border-radius: 2px; }
+.ppl-val { color: var(--text2); width: 38px; text-align: right; flex-shrink: 0; }
+
+/* 统计数字 */
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+.stat-row .k { color: var(--text3); }
+.stat-row .v { color: var(--text); font-weight: 600; }
+.stat-row .v.accent { color: var(--accent2); }
+
+/* 策略列表 */
+.strat-item {
+  padding: 6px 10px;
+  border-radius: 5px;
+  margin-bottom: 3px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.15s;
+}
+.strat-item:hover { background: var(--bg3); }
+.strat-item.active { background: var(--bg3); border-color: var(--accent); }
+.strat-name { font-size: 12px; color: var(--text); }
+.strat-meta { font-size: 10px; color: var(--text3); margin-top: 1px; }
+
+/* 快捷词 */
+.chip-list { display: flex; flex-direction: column; gap: 4px; }
+.chip {
+  padding: 5px 10px;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--text2);
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+  font-family: inherit;
+}
+.chip:hover { border-color: var(--accent2); color: var(--text); }
+
+/* ── 聊天区 ── */
+.chat-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 参数栏 */
+.params-bar {
+  background: var(--bg2);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.param-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.param-label { font-size: 11px; color: var(--text3); white-space: nowrap; }
+select {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+  padding: 4px 8px;
+  outline: none;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s;
+}
+select:focus { border-color: var(--accent); }
+input[type=range] {
+  width: 90px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.range-val {
+  font-size: 12px;
+  color: var(--accent2);
+  min-width: 28px;
+  font-weight: 600;
+}
+.clear-btn {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--text3);
+  font-size: 11px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.clear-btn:hover { color: var(--text); border-color: var(--text2); }
+
+/* 消息列表 */
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.messages::-webkit-scrollbar { width: 3px; }
+.messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* 消息气泡 */
+.msg { display: flex; gap: 10px; max-width: 860px; animation: fadeUp 0.25s ease; }
+.msg.user { align-self: flex-end; flex-direction: row-reverse; max-width: 600px; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+.msg-avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.msg.user .msg-avatar {
+  background: var(--accent);
+  color: #fff;
+}
+.msg.bot .msg-avatar {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text2);
+  font-size: 10px;
+}
+.msg-body { flex: 1; min-width: 0; }
+.msg-meta {
+  font-size: 10px;
+  color: var(--text3);
+  margin-bottom: 4px;
+}
+.msg.user .msg-meta { text-align: right; }
+.msg-bubble {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: break-all;
+}
+.msg.user .msg-bubble {
+  background: var(--bg3);
+  border-color: var(--accent);
+}
+.msg-bubble.streaming { border-color: var(--accent2); }
+
+.prompt-part { color: var(--text3); }
+.gen-part    { color: var(--text); }
+
+.msg-tags {
+  display: flex;
+  gap: 5px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.tag {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 7px;
+  font-size: 10px;
+  color: var(--text3);
+}
+.tag.hl { color: var(--accent2); border-color: rgba(139,147,245,0.3); }
+
+.cursor-blink {
+  display: inline-block;
+  width: 2px; height: 14px;
+  background: var(--accent2);
+  animation: blink 0.7s step-end infinite;
+  vertical-align: text-bottom;
+  margin-left: 2px;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* 输入区 */
+.input-area {
+  background: var(--bg2);
+  border-top: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.input-wrap {
+  flex: 1;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  transition: border-color 0.15s;
+}
+.input-wrap:focus-within { border-color: var(--accent); }
+#prompt-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-size: 14px;
+  resize: none;
+  max-height: 100px;
+  line-height: 1.5;
+  font-family: inherit;
+}
+#prompt-input::placeholder { color: var(--text3); }
+.send-btn {
+  background: var(--accent);
+  border: none;
+  border-radius: 6px;
+  width: 32px; height: 32px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s;
+  flex-shrink: 0;
+}
+.send-btn:hover  { background: var(--accent2); }
+.send-btn:disabled { background: var(--bg3); cursor: not-allowed; }
+.send-btn svg { width: 14px; height: 14px; fill: #fff; }
+
+/* ── 实验结果 & 图表面板 ── */
+.content-panel {
+  flex: 1;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.content-panel.show { display: flex; }
+.content-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px;
+}
+.content-scroll::-webkit-scrollbar { width: 3px; }
+.content-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+.section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text2);
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.section-sub {
+  font-size: 11px;
+  color: var(--text3);
+  margin-bottom: 10px;
+}
+.exp-section { margin-bottom: 32px; }
+
+.exp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.exp-table th {
+  background: var(--bg3);
+  color: var(--text3);
+  padding: 7px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.exp-table td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  vertical-align: middle;
+}
+.exp-table tr:hover td { background: rgba(255,255,255,0.015); }
+.exp-table td.best  { color: var(--green); font-weight: 700; }
+.exp-table td.worst { color: var(--red); }
+.exp-table td.sampletext { color: var(--text3); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 图表 */
+.fig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 32px; }
+.fig-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.fig-card:hover { border-color: var(--accent2); }
+.fig-card.wide { grid-column: span 2; }
+.fig-card img { width: 100%; display: block; }
+.fig-cap { padding: 7px 12px; font-size: 11px; color: var(--text3); }
+
+/* 灯箱 */
+.lightbox {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.88);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  cursor: zoom-out;
+}
+.lightbox.show { display: flex; }
+.lightbox img { max-width: 100%; max-height: 90vh; border-radius: var(--radius); }
+</style>
+</head>
+<body>
+
+<!-- 顶栏 -->
+<div class="topbar">
+  <div class="topbar-logo">LSR<span>-SIR</span></div>
+  <div class="topbar-sep"></div>
+  <div class="topbar-sub">古诗词可控生成实验 · GPT-2 中文微调</div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('chat')">对话</button>
+    <button class="nav-tab" onclick="switchTab('results')">实验数据</button>
+    <button class="nav-tab" onclick="switchTab('figures')">图表</button>
+  </div>
+  <div class="status-indicator">
+    <div class="status-dot loading" id="status-dot"></div>
+    <span id="status-text">模型加载中</span>
+  </div>
+</div>
+
+<!-- 主体 -->
+<div class="main">
+
+  <!-- 左侧面板 -->
+  <div class="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">训练过程 / PPL</div>
+      <div id="ppl-bars"><div style="font-size:11px;color:var(--text3)">加载中…</div></div>
+    </div>
+    <div class="sidebar-scroll">
+      <div class="sidebar-section-title">微调结果</div>
+      <div id="stat-rows" style="margin-bottom:16px">
+        <div class="stat-row"><span class="k">基线 PPL</span><span class="v" id="m-base">—</span></div>
+        <div class="stat-row"><span class="k">最优 PPL</span><span class="v accent" id="m-best">—</span></div>
+        <div class="stat-row"><span class="k">改善幅度</span><span class="v accent" id="m-imp">—</span></div>
+      </div>
+
+      <div class="sidebar-section-title" style="margin-bottom:8px">采样策略</div>
+      <div id="strat-list" style="margin-bottom:16px">
+        <div style="font-size:11px;color:var(--text3)">加载中…</div>
+      </div>
+
+      <div class="sidebar-section-title" style="margin-bottom:8px">快捷提示词</div>
+      <div class="chip-list" id="chip-list"></div>
+    </div>
+  </div>
+
+  <!-- 对话面板 -->
+  <div class="chat-panel" id="tab-chat">
+    <div class="params-bar">
+      <div class="param-group">
+        <span class="param-label">采样策略</span>
+        <select id="sel-strategy">
+          <option value="topkp">Top-K+P（推荐）</option>
+          <option value="topp">Top-P (p=0.9)</option>
+          <option value="topk">Top-K (k=50)</option>
+          <option value="greedy">贪婪搜索</option>
+          <option value="beam3">束搜索 (b=3)</option>
+          <option value="beam5">束搜索 (b=5)</option>
+        </select>
+      </div>
+      <div class="param-group">
+        <span class="param-label">温度</span>
+        <input type="range" id="r-temp" min="0.1" max="2.0" step="0.1" value="0.9"
+               oninput="$('v-temp').textContent=parseFloat(this.value).toFixed(1)">
+        <span class="range-val" id="v-temp">0.9</span>
+      </div>
+      <div class="param-group">
+        <span class="param-label">长度</span>
+        <input type="range" id="r-tokens" min="20" max="150" step="10" value="80"
+               oninput="$('v-tokens').textContent=this.value">
+        <span class="range-val" id="v-tokens">80</span>
+      </div>
+      <button class="clear-btn" onclick="clearChat()">清空</button>
+    </div>
+
+    <div class="messages" id="messages"></div>
+
+    <div class="input-area">
+      <div class="input-wrap">
+        <textarea id="prompt-input" rows="1"
+          placeholder="输入古诗词开头，如：春风又绿江南岸，"
+          oninput="autoResize(this)"
+          onkeydown="handleKey(event)"></textarea>
+        <button class="send-btn" id="send-btn" onclick="sendMessage()">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 实验数据面板 -->
+  <div class="content-panel" id="tab-results">
+    <div class="content-scroll">
+      <div class="exp-section">
+        <div class="section-title">采样策略量化对比</div>
+        <div class="section-sub">提示词：「春风又绿江南岸，」</div>
+        <table class="exp-table">
+          <thead><tr>
+            <th>策略</th><th>Distinct-1</th><th>Distinct-2</th><th>Distinct-3</th>
+            <th>重复率</th><th>字符熵</th><th>困惑度</th><th>示例文本</th>
+          </tr></thead>
+          <tbody id="strat-tbody"><tr><td colspan="8" style="color:var(--text3);text-align:center;padding:16px">加载中…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="exp-section">
+        <div class="section-title">温度参数对比（Top-K+P）</div>
+        <div class="section-sub">提示词：「春风又绿江南岸，」</div>
+        <table class="exp-table">
+          <thead><tr>
+            <th>温度 T</th><th>困惑度</th><th>Distinct-2</th><th>重复率</th><th>字符熵</th><th>示例文本</th>
+          </tr></thead>
+          <tbody id="temp-tbody"><tr><td colspan="6" style="color:var(--text3);text-align:center;padding:16px">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 图表面板 -->
+  <div class="content-panel" id="tab-figures">
+    <div class="content-scroll">
+      <div class="section-title">实验可视化图表</div>
+      <div class="fig-grid" id="fig-grid">
+        <div style="grid-column:span 2;color:var(--text3);font-size:12px;text-align:center;padding:32px">加载中…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 灯箱 -->
+<div class="lightbox" id="lightbox" onclick="closeLightbox()">
+  <img id="lb-img" src="" alt="">
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (v, d=3) => typeof v === 'number' ? v.toFixed(d) : '—';
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+
+// ── 标签切换 ──
+function switchTab(tab) {
+  document.querySelectorAll('.nav-tab').forEach((b,i) => b.classList.remove('active'));
+  ['chat','results','figures'].forEach(t => {
+    const el = $(`tab-${t}`);
+    el.style.display = 'none';
+    el.classList.remove('show');
+  });
+  const idx = ['chat','results','figures'].indexOf(tab);
+  document.querySelectorAll('.nav-tab')[idx]?.classList.add('active');
+  const panel = $(`tab-${tab}`);
+  panel.style.display = 'flex';
+  panel.classList.add('show');
+}
+
+// ── 自动高度 ──
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 100) + 'px';
+}
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+// ── 模型预热 ──
+async function warmup() {
+  try {
+    const r = await fetch('/api/warmup', {method:'POST'});
+    const d = await r.json();
+    if (d.ok) {
+      $('status-dot').className = 'status-dot ok';
+      $('status-text').textContent = `就绪 · ${d.device}`;
+    } else throw new Error(d.error);
+  } catch(e) {
+    $('status-dot').className = 'status-dot error';
+    $('status-text').textContent = '加载失败';
+  }
+}
+
+// ── 加载训练数据 ──
+async function loadTraining() {
+  try {
+    const r = await fetch('/api/training_history');
+    const d = await r.json();
+    const ppls = [d.baseline_ppl, ...d.epoch_valid_ppl];
+    const labels = ['基线', ...d.epoch_valid_ppl.map((_,i)=>`E${i+1}`)];
+    const maxPpl = Math.max(...ppls);
+    const bestPpl = d.best_ppl;
+    const improve = ((1 - bestPpl/d.baseline_ppl)*100).toFixed(1);
+
+    $('m-base').textContent = d.baseline_ppl.toFixed(1);
+    $('m-best').textContent = bestPpl.toFixed(1);
+    $('m-imp').textContent  = improve + '%';
+
+    $('ppl-bars').innerHTML = ppls.map((ppl,i) => {
+      const pct = (ppl/maxPpl*100).toFixed(1);
+      const isBest = ppl === bestPpl;
+      const col = i === 0 ? '#4f545c' : (isBest ? '#5865f2' : '#8b93f5');
+      return `<div class="ppl-row">
+        <span class="ppl-label">${labels[i]}</span>
+        <div class="ppl-bar-bg"><div class="ppl-bar" style="width:${pct}%;background:${col}"></div></div>
+        <span class="ppl-val" style="color:${i===0?'var(--text3)':'var(--accent2)'}">${ppl.toFixed(1)}</span>
+      </div>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+// ── 加载策略结果 ──
+const SNAMES = {
+  greedy:'贪婪搜索', beam_search_3:'束搜索(B=3)', beam_search_5:'束搜索(B=5)',
+  random_topk:'Top-K', random_topp:'Top-P', random_topk_topp:'Top-K+P'
+};
+const SMAP = { greedy:'greedy', beam_search_3:'beam3', beam_search_5:'beam5',
+               random_topk:'topk', random_topp:'topp', random_topk_topp:'topkp' };
+
+async function loadStrategy() {
+  try {
+    const r = await fetch('/api/strategy_results');
+    const d = await r.json();
+    const res = d.results;
+    const keys = Object.keys(res);
+
+    const best = {};
+    ['distinct_2','repetition_rate','perplexity'].forEach(m => {
+      const vals = keys.map(s => res[s]?.metrics?.[m] ?? 0).filter(v=>v>0);
+      best[m] = (m==='repetition_rate'||m==='perplexity') ? Math.min(...vals) : Math.max(...vals);
+    });
+
+    $('strat-list').innerHTML = keys.map(s => {
+      const m = res[s]?.metrics || {};
+      const name = res[s]?.description || SNAMES[s] || s;
+      return `<div class="strat-item" onclick="pickStrategy('${s}')" id="si-${s}">
+        <div class="strat-name">${name}</div>
+        <div class="strat-meta">D2: ${fmt(m.distinct_2)} · Rep: ${fmt(m.repetition_rate)} · PPL: ${fmt(m.perplexity,1)}</div>
+      </div>`;
+    }).join('');
+
+    $('strat-tbody').innerHTML = keys.map(s => {
+      const m = res[s]?.metrics || {};
+      const texts = res[s]?.texts || [];
+      const sample = texts[0] ? texts[0].replace(/\n/g,' ').slice(0,48)+'…' : '—';
+      const name = res[s]?.description || SNAMES[s] || s;
+      return `<tr>
+        <td><b>${name}</b></td>
+        <td>${fmt(m.distinct_1)}</td>
+        <td class="${m.distinct_2===best.distinct_2?'best':''}">${fmt(m.distinct_2)}</td>
+        <td>${fmt(m.distinct_3)}</td>
+        <td class="${m.repetition_rate===best.repetition_rate?'best':m.repetition_rate>0.5?'worst':''}">${fmt(m.repetition_rate)}</td>
+        <td>${fmt(m.char_entropy)}</td>
+        <td class="${m.perplexity===best.perplexity?'best':m.perplexity>30?'worst':''}">${fmt(m.perplexity,1)}</td>
+        <td class="sampletext" title="${esc(texts[0]||'')}">${sample}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+async function loadTemp() {
+  try {
+    const r = await fetch('/api/temperature_results');
+    const d = await r.json();
+    const temps = Object.keys(d).sort((a,b)=>+a-+b);
+    const best_rep = Math.min(...temps.map(t=>d[t]?.metrics?.repetition_rate||99));
+    $('temp-tbody').innerHTML = temps.map(t => {
+      const m = d[t]?.metrics || {};
+      const texts = d[t]?.texts || [];
+      const sample = texts[0] ? texts[0].replace(/\n/g,' ').slice(0,55)+'…' : '—';
+      const isGold = +t >= 0.9 && +t <= 1.0;
+      return `<tr style="${isGold?'background:rgba(88,101,242,0.06)':''}">
+        <td><b>${t}${isGold?' *':''}</b></td>
+        <td class="${m.perplexity<10?'best':m.perplexity>40?'worst':''}">${fmt(m.perplexity,1)}</td>
+        <td>${fmt(m.distinct_2)}</td>
+        <td class="${m.repetition_rate===best_rep?'best':m.repetition_rate>0.3?'worst':''}">${fmt(m.repetition_rate)}</td>
+        <td>${fmt(m.char_entropy)}</td>
+        <td class="sampletext" title="${sample}">${sample}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) { console.error(e); }
+}
+
+async function loadPrompts() {
+  try {
+    const r = await fetch('/api/prompts');
+    const ps = await r.json();
+    $('chip-list').innerHTML = ps.map(p =>
+      `<button class="chip" onclick="usePrompt(${JSON.stringify(p)})">${p}</button>`
+    ).join('');
+  } catch(e) {}
+}
+
+const FIGS = [
+  {f:'01_training_history.png',     t:'训练历史曲线',       w:true},
+  {f:'02_strategy_comparison.png',  t:'采样策略柱状对比',   w:true},
+  {f:'03_temperature_analysis.png', t:'温度参数分析',        w:true},
+  {f:'04_temperature_tradeoff.png', t:'质量-多样性权衡散点图'},
+  {f:'05_hidden_state_analysis.png',t:'隐藏状态层间范数分析',w:true},
+  {f:'06_strategy_radar.png',       t:'采样策略雷达图'},
+  {f:'07_comprehensive_heatmap.png',t:'综合评分热力图'},
+];
+function loadFigures() {
+  $('fig-grid').innerHTML = FIGS.map(x =>
+    `<div class="fig-card${x.w?' wide':''}" onclick="openLb('/api/figures/${x.f}')">
+      <img src="/api/figures/${x.f}" alt="${x.t}" loading="lazy">
+      <div class="fig-cap">${x.t}</div>
+    </div>`
+  ).join('');
+}
+
+// ── 策略选择 ──
+function pickStrategy(s) {
+  document.querySelectorAll('.strat-item').forEach(el=>el.classList.remove('active'));
+  $(`si-${s}`)?.classList.add('active');
+  $('sel-strategy').value = SMAP[s] || 'topkp';
+  switchTab('chat');
+}
+function usePrompt(p) {
+  $('prompt-input').value = p;
+  autoResize($('prompt-input'));
+  switchTab('chat');
+  $('prompt-input').focus();
+}
+
+// ── 发送消息 ──
+let busy = false;
+
+async function sendMessage() {
+  if (busy) return;
+  const prompt = $('prompt-input').value.trim();
+  if (!prompt) return;
+
+  $('prompt-input').value = '';
+  autoResize($('prompt-input'));
+
+  const strategy  = $('sel-strategy').value;
+  const temp      = parseFloat($('r-temp').value);
+  const maxTokens = parseInt($('r-tokens').value);
+  const now = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+
+  const sLabel = {'greedy':'贪婪','beam3':'束(3)','beam5':'束(5)',
+                  'topk':'Top-K','topp':'Top-P','topkp':'Top-K+P'}[strategy] || strategy;
+
+  addMsg('user', `<div class="msg-bubble">${esc(prompt)}</div>`, now, 'you');
+
+  const botId = 'b' + Date.now();
+  addMsg('bot',
+    `<div class="msg-bubble streaming" id="${botId}"><span class="prompt-part">${esc(prompt)}</span><span class="cursor-blink"></span></div>`,
+    `LSR-SIR · ${sLabel} · T=${temp.toFixed(1)} · ${now}`, 'ai');
+
+  busy = true;
+  $('send-btn').disabled = true;
+
+  try {
+    const resp = await fetch('/api/generate', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({prompt, strategy, temperature:temp, max_tokens:maxTokens})
+    });
+    const data = await resp.json();
+    if (data.error) throw new Error(data.error);
+
+    const bub = $(botId);
+    if (bub) {
+      bub.innerHTML = `<span class="prompt-part">${esc(prompt)}</span><span class="gen-part">${esc(data.generated||'')}</span>
+        <div class="msg-tags">
+          <span class="tag hl">${sLabel}</span>
+          <span class="tag">T=${temp.toFixed(1)}</span>
+          <span class="tag">${data.elapsed_ms}ms</span>
+          <span class="tag">${(data.generated||'').length}字</span>
+        </div>`;
+      bub.classList.remove('streaming');
+    }
+  } catch(e) {
+    const bub = $(botId);
+    if (bub) { bub.innerHTML = `<span style="color:var(--red)">生成失败：${e.message}</span>`; bub.classList.remove('streaming'); }
+  } finally {
+    busy = false;
+    $('send-btn').disabled = false;
+    $('prompt-input').focus();
+  }
+}
+
+function addMsg(role, html, meta, avatar) {
+  const msgs = $('messages');
+  const d = document.createElement('div');
+  d.className = `msg ${role}`;
+  d.innerHTML = `<div class="msg-avatar">${avatar}</div>
+    <div class="msg-body">
+      <div class="msg-meta">${meta}</div>
+      ${html}
+    </div>`;
+  msgs.appendChild(d);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function clearChat() {
+  $('messages').innerHTML = '';
+  showGreeting();
+}
+
+// ── 首条问候消息 ──
+function showGreeting() {
+  const now = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+  addMsg('bot',
+    `<div class="msg-bubble">
+      <span class="gen-part">你好，我是 LSR-SIR 训练的一个小模型，基于 GPT-2 在唐宋古典诗词上微调而成。<br><br>
+      我可以帮你：<br>
+      · 续写古诗词开头，体验不同采样策略的效果差异<br>
+      · 对比贪婪搜索、束搜索、Top-K、Top-P 等六种生成方式<br>
+      · 调节温度参数，观察创意与准确度之间的权衡<br><br>
+      直接输入一句诗词开头，我来接着写。</span>
+    </div>`,
+    `LSR-SIR · ${now}`, 'ai');
+}
+
+// ── 图表灯箱 ──
+function openLb(src)  { $('lb-img').src = src; $('lightbox').classList.add('show'); }
+function closeLightbox() { $('lightbox').classList.remove('show'); }
+
+// ── 初始化 ──
+async function init() {
+  switchTab('chat');
+  showGreeting();
+  await Promise.all([warmup(), loadTraining(), loadStrategy(), loadTemp(), loadPrompts(), loadFigures()]);
+}
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "total_poems": 198,
+  "total_samples": 203,
+  "train_size": 182,
+  "valid_size": 21,
+  "avg_length": 18.84729064039409,
+  "max_length": 32,
+  "min_length": 6
+}
